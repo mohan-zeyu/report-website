@@ -47,7 +47,8 @@ nav:
   - Handwritten Code:
     - Transformer and KV Cache Basics: handwritten-code/attention-blocks.md
     - Reinforcement Learning: handwritten-code/Reinforcement-Learning.md
-  - Problems: 
+  - Research:
+    - Cheaper Attention on KV Cache: research/cheaper-attention-kv-cache.md
     - research/Features and Problems.md
     - Reinforcement Learning: 
       - samping rollout: research/sampling rollout.md

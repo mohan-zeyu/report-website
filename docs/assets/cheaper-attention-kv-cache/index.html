@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheaper Attention on KV Cache</title>
+<meta name="description" content="A visual literature review: how attention's KV cache gets cheaper, one factor at a time.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="style.css?v=1796135347">
+<script>
+  try { const t = localStorage.getItem('kv-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="viz.js?v=1796135347"></script>
+<script defer src="main.js?v=1796135347"></script>
+</head>
+<body>
+<div class="progress" aria-hidden="true"><div class="progress-bar"></div></div>
+
+<header class="masthead">
+  <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>KV Notes</a>
+  <span class="masthead-title">Cheaper Attention on KV Cache</span>
+  <button class="theme-toggle" type="button" aria-label="Switch between light and dark">◐</button>
+</header>
+
+<div class="layout" id="top">
+  <aside class="rail" aria-label="The bill and contents">
+    <div class="bill-card">
+      <p class="rail-label">The bill</p>
+      <p class="bill-row"><span class="bill-name">stored ≈</span>
+        <span class="chip" data-f="N">\(N\)</span><span class="times">×</span><span class="chip" data-f="L">\(L_{\text{cache}}\)</span><span class="times">×</span><span class="chip" data-f="w">\(w\)</span><span class="times">×</span><span class="chip" data-f="s">\(s\)</span></p>
+      <p class="bill-row"><span class="bill-name">read per step ≈</span>
+        <span class="chip" data-f="Nread">\(N_{\text{read}}\)</span><span class="times">×</span><span class="chip" data-f="L">\(L_{\text{cache}}\)</span><span class="times">×</span><span class="chip" data-f="w">\(w\)</span><span class="times">×</span><span class="chip" data-f="s">\(s\)</span></p>
+    </div>
+    <nav class="toc" aria-label="Contents">
+      <p class="rail-label">Contents</p>
+      <ol>
+<li><a href="#bill"><span class="toc-num">01</span><span class="toc-text">The bill</span></a></li>
+<li><a href="#width"><span class="toc-num">02</span><span class="toc-text">Thinner records: <span class="math inline">\(w\)</span></span></a></li>
+<li><a href="#layers"><span class="toc-num">03</span><span class="toc-text">Fewer layers own a cache: <span class="math inline">\(L_{\text{cache}}\)</span></span></a></li>
+<li><a href="#reads"><span class="toc-num">04</span><span class="toc-text">Read fewer records: <span class="math inline">\(N_{\text{read}}\)</span></span></a></li>
+<li><a href="#keep"><span class="toc-num">05</span><span class="toc-text">Keep fewer records: <span class="math inline">\(N\)</span></span></a></li>
+<li><a href="#bytes"><span class="toc-num">06</span><span class="toc-text">Fewer bytes per number: <span class="math inline">\(s\)</span></span></a></li>
+<li><a href="#levers"><span class="toc-num">07</span><span class="toc-text">Stack the levers</span></a></li>
+<li><a href="#sources"><span class="toc-num">08</span><span class="toc-text">Sources</span></a></li>
+      </ol>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="hero">
+      <p class="kicker">Literature review · Part 1 of 2</p>
+      <h1>Cheaper Attention<br>on KV Cache</h1>
+      <p class="dek">Every design for cheaper attention shrinks one factor of one product.</p>
+      <p class="byline">mohan-zeyu · December 2026</p>
+    </header>
+
+    <article class="post">
+<section id="bill" class="level2" data-factor="all">
+<h2><span class="sec-num">01</span>The bill</h2>
+<div class="viz viz-wide" data-viz="formula" data-title="One product, five factors">
+<p>Hover or click a factor or a method.</p>
+</div>
+<div class="insight">
+<p><strong>stored</strong> sets how many tokens and requests fit in memory. <strong>read</strong> sets how long each decode step takes. Only the first factor differs: a sparse read lowers <span class="math inline">\(N_{\text{read}}\)</span> but still stores all <span class="math inline">\(N\)</span>.</p>
+</div>
+<div class="viz" data-viz="bill" data-num="1" data-title="Where the bill bites">
+<p>Llama-3-8B shape. Prefill compute grows with <span class="math inline">\(N^2\)</span>; every request brings its own cache to each decode step.</p>
+</div>
+</section>
+<section id="width" class="level2" data-factor="w">
+<h2><span class="sec-num">02</span>Thinner records: <span class="math inline">\(w\)</span></h2>
+<div class="viz" data-viz="heads" data-num="2" data-title="Who shares a key–value head">
+
+</div>
+<div class="methods chain">
+<ul>
+<li><span class="yr">2019</span> <strong>MQA</strong><span class="what"> all query heads share one KV head </span><span class="cut"><span class="math inline">\(w \div H_q\)</span>, quality drops</span></li>
+<li><span class="yr">2023</span> <strong>GQA</strong><span class="what"> groups of <span class="math inline">\(G\)</span> heads share one </span><span class="cut"><span class="math inline">\(w \div G\)</span> · 64 → 8 heads</span></li>
+<li><span class="yr">2024</span> <strong>MLA</strong><span class="what"> cache one latent; rebuild each head’s K, V at runtime </span><span class="cut">576 vs 40,960 numbers</span></li>
+<li><span class="yr">2026</span> <strong>K=V</strong><span class="what"> one stored vector is both key and value </span><span class="cut">−37.5% global KV</span></li>
+</ul>
+</div>
+<div class="insight">
+<p>MLA and RoPE: position cannot live in a latent shared by keys and values, so a separate 64-number rotated key is cached beside it.</p>
+</div>
+<div class="leftover">
+<p>Still one record per token, per layer.</p>
+</div>
+</section>
+<section id="layers" class="level2" data-factor="L">
+<h2><span class="sec-num">03</span>Fewer layers own a cache: <span class="math inline">\(L_{\text{cache}}\)</span></h2>
+<div class="viz" data-viz="layers" data-num="3" data-title="Which layers own a cache">
+<p>Hover a white layer to see whose cache it reads. Green dashes: prefill can stop there.</p>
+</div>
+<div class="methods chain">
+<ul>
+<li><span class="yr">2024</span> <strong>CLA</strong><span class="what"> pairs of layers share one cache </span><span class="cut"><span class="math inline">\(L_{\text{cache}} \div 2\)</span></span></li>
+<li><span class="yr">2024</span> <strong>YOCO</strong><span class="what"> small caches below, one global cache read by every upper layer </span><span class="cut">≈ 80× less KV at 65B</span></li>
+<li><span class="yr">2025</span> <strong>Gemma 3n</strong><span class="what"> the upper layers reuse two owners </span><span class="cut">20 of 35 layers own a cache</span></li>
+</ul>
+</div>
+<div class="insight">
+<p>Reusing layers produce no K, V, so prefill can stop at the last owner. Must be trained in.</p>
+</div>
+<div class="leftover">
+<p>Reads unchanged; still one record per token.</p>
+</div>
+</section>
+<section id="reads" class="level2" data-factor="Nread">
+<h2><span class="sec-num">04</span>Read fewer records: <span class="math inline">\(N_{\text{read}}\)</span></h2>
+<div class="viz" data-viz="reads" data-num="4" data-title="One decode step at a time">
+<p>Gold row: the current query. Strip: the cache after that step.</p>
+</div>
+<div class="insight">
+<p>Choose by <strong>position</strong> (a window) or by <strong>content</strong> (a cheap scorer → top-k → exact attention).</p>
+</div>
+<div class="methods">
+<ul>
+<li><span class="yr">2023</span> <strong>SWA</strong><span class="what"> last <span class="math inline">\(W\)</span> tokens, ring buffer; mix 5 window : 1 full </span><span class="cut">stores ≤ W · 62 → 10.4 GiB at 128K</span></li>
+</ul>
+</div>
+<div class="methods chain">
+<ul>
+<li><span class="yr">2025</span> <strong>MoBA</strong><span class="what"> score blocks by their mean key </span><span class="cut">18.75% read at 8K</span></li>
+<li><span class="yr">2025</span> <strong>NSA</strong><span class="what"> compressed + selected + window; selection reuses the compressed scores </span><span class="cut">8.6% read at 64K</span></li>
+<li><span class="yr">2025</span> <strong>DSA</strong><span class="what"> a lightning indexer picks single tokens </span><span class="cut">2,048 = 1.6% at 128K</span></li>
+<li><span class="yr">2026</span> <strong>MSA</strong><span class="what"> indexer + blocks, block score = max </span><span class="cut">28.4× less compute at 1M</span></li>
+</ul>
+</div>
+<div class="viz" data-viz="moba" data-num="5" data-title="MoBA: mean key per block">
+
+</div>
+<div class="insight">
+<p>A mean hides one sharp key. NSA learns the summary; MSA takes the max.</p>
+</div>
+<div class="viz" data-viz="nsa" data-num="6" data-title="NSA: skim, select, slide">
+
+</div>
+<div class="viz" data-viz="dsa" data-num="7" data-title="DSA: single tokens, anywhere">
+
+</div>
+<div class="insight">
+<p>Token-level picks fit MLA: all heads share one latent per token, so one gather serves every head.</p>
+</div>
+<div class="leftover">
+<p>The scorer still touches all <span class="math inline">\(N\)</span> keys, and every record is still stored.</p>
+</div>
+</section>
+<section id="keep" class="level2" data-factor="N">
+<h2><span class="sec-num">05</span>Keep fewer records: <span class="math inline">\(N\)</span></h2>
+<div class="viz" data-viz="keepfewer" data-num="8" data-title="Deleted, or blurred?">
+
+</div>
+<div class="insight">
+<p><strong>Eviction</strong> keeps survivors exact but loses the rest for good. <strong>Compression</strong> keeps every token, blurred.</p>
+</div>
+<div class="methods chain">
+<ul>
+<li><span class="yr">2023</span> <strong>H2O</strong><span class="what"> running attention score: heavy hitters + recent tokens </span><span class="cut">20% budget</span></li>
+<li><span class="yr">2024</span> <strong>SnapKV</strong><span class="what"> the prompt’s tail votes once, max-pooled </span><span class="cut">1,024 of 16K kept</span></li>
+<li><span class="yr">2025</span> <strong>KVzip</strong><span class="what"> score by “repeat the context”: no single question decides </span><span class="cut">3–4× smaller</span></li>
+</ul>
+</div>
+<div class="viz" data-viz="h2o" data-num="9" data-title="H2O: heavy hitters + recent">
+
+</div>
+<div class="viz" data-viz="snapkv" data-num="10" data-title="SnapKV: the tail of the prompt votes">
+
+</div>
+<div class="methods">
+<ul>
+<li><span class="yr">2026</span> <strong>CSA</strong><span class="what"> every 4 tokens → one entry (pools 8), then top-k </span><span class="cut"><span class="math inline">\(N \div 4\)</span>, reads ≈ 1,152</span></li>
+<li><span class="yr">2026</span> <strong>HCA</strong><span class="what"> every 128 tokens → one entry, read all </span><span class="cut"><span class="math inline">\(N \div 128\)</span></span></li>
+</ul>
+</div>
+<div class="viz" data-viz="compress" data-num="11" data-title="CSA and HCA">
+<p>Hover a CSA entry to see the 8 tokens it pools.</p>
+</div>
+<div class="leftover">
+<p>Evictions are irreversible, merges blur, and <span class="math inline">\(N\)</span> still grows.</p>
+</div>
+</section>
+<section id="bytes" class="level2" data-factor="s">
+<h2><span class="sec-num">06</span>Fewer bytes per number: <span class="math inline">\(s\)</span></h2>
+<div class="viz" data-viz="quant" data-num="12" data-title="Quantize a key cache">
+<p>Two outlier channels (dark). Per token they stretch every step; per channel they stay apart.</p>
+</div>
+<div class="methods">
+<ul>
+<li><span class="yr">2025</span> <strong>FP8</strong><span class="what"> tiny floats + one scale per group </span><span class="cut"><span class="math inline">\(s \div 2\)</span></span></li>
+<li><span class="yr">2026</span> <strong>FP4</strong><span class="what"> the same, 4 bits </span><span class="cut"><span class="math inline">\(s \div 4\)</span></span></li>
+<li><span class="yr">2024</span> <strong>KIVI</strong><span class="what"> keys per channel, values per token, recent tokens kept full </span><span class="cut">2 bits</span></li>
+<li><span class="yr">2024</span> <strong>KVQuant</strong><span class="what"> quantize keys before RoPE smears their outliers </span><span class="cut">3 bits</span></li>
+</ul>
+</div>
+<div class="leftover">
+<p>A constant factor; <span class="math inline">\(N\)</span> still grows.</p>
+</div>
+</section>
+<section id="levers" class="level2" data-factor="all">
+<h2><span class="sec-num">07</span>Stack the levers</h2>
+<div class="viz" data-viz="levers" data-num="13" data-title="All five factors at once">
+<p>A 32-layer model, 32 heads × 128. Every lever multiplies; none stops the growth with <span class="math inline">\(N\)</span>.</p>
+</div>
+<div class="insight">
+<p>Next: replace the growing cache with a <strong>fixed-size state</strong>.</p>
+</div>
+</section>
+<section id="sources" class="level2" data-factor="all">
+<h2><span class="sec-num">08</span>Sources</h2>
+<ul>
+<li><strong>Heads.</strong> MQA <a href="https://arxiv.org/abs/1911.02150">1911.02150</a> · GQA <a href="https://arxiv.org/abs/2305.13245">2305.13245</a> · MLA <a href="https://arxiv.org/abs/2405.04434">2405.04434</a> · K=V <a href="https://arxiv.org/abs/2607.02770">2607.02770</a></li>
+<li><strong>Layers.</strong> CLA <a href="https://arxiv.org/abs/2405.12981">2405.12981</a> · YOCO <a href="https://arxiv.org/abs/2405.05254">2405.05254</a></li>
+<li><strong>Reads.</strong> Mistral <a href="https://arxiv.org/abs/2310.06825">2310.06825</a> · Gemma 3 <a href="https://arxiv.org/abs/2503.19786">2503.19786</a> · MoBA <a href="https://arxiv.org/abs/2502.13189">2502.13189</a> · NSA <a href="https://arxiv.org/abs/2502.11089">2502.11089</a> · DSA <a href="https://arxiv.org/abs/2512.02556">2512.02556</a> · MSA <a href="https://arxiv.org/abs/2606.13392">2606.13392</a></li>
+<li><strong>Records.</strong> H2O <a href="https://arxiv.org/abs/2306.14048">2306.14048</a> · SnapKV <a href="https://arxiv.org/abs/2404.14469">2404.14469</a> · KVzip <a href="https://arxiv.org/abs/2505.23416">2505.23416</a> · CSA/HCA <a href="https://arxiv.org/abs/2606.19348">2606.19348</a></li>
+<li><strong>Bytes.</strong> KIVI <a href="https://arxiv.org/abs/2402.02750">2402.02750</a> · KVQuant <a href="https://arxiv.org/abs/2401.18079">2401.18079</a></li>
+</ul>
+<p>Layout cues from Haoran Zhang’s <a href="https://snowchord.com/blog/linear-attention-visualized/"><em>Linear Attention, Visualized</em></a>; code and figures written separately.</p>
+</section>
+
+    </article>
+
+    <footer class="colophon">
+      <p>Figures are interactive and drawn in your browser. Numbers come from the cited papers and model reports.</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>
